@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>UMQUAN – Pac‑Maze</title>
+  <style>
+    :root{
+      --bg:#0b1020;
+      --maze:#1328a7;
+      --mazeEdge:#3f57ff;
+      --pac:#ffd400;
+      --ui:#eaeef7;
+      --green:#2ecc71;
+      --orange:#f39c12;
+      --brown:#8e5a2a;
+      --g1:#ff4b4b; /* rojo */
+      --g2:#ff80ff; /* rosado */
+      --g3:#00e5ff; /* cian */
+      --g4:#ffb84d; /* naranja claro */
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; background:radial-gradient(1200px 600px at 50% 30%, #001233 0, var(--bg) 50%, #000 100%);
+      color:var(--ui); font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      display:flex; flex-direction:column; align-items:center; min-height:100dvh; overscroll-behavior:none;
+    }
+    /* Header con logo UMQUAN estilo Pac-Man (centrado arriba) */
+    header{
+      width:100%; display:flex; justify-content:center; align-items:flex-end;
+      padding:10px 8px 0; position:relative; z-index:1;
+    }
+    .logo{
+      display:inline-block; transform:skewX(-10deg) rotate(-2deg); line-height:1;
+      position:relative; font-size:clamp(36px,8vw,120px);
+      font-family: "Luckiest Guy", Arial Black, Impact, sans-serif;
+      letter-spacing:.04em; user-select:none;
+    }
+    .logo .layer{ position:absolute; inset:0; }
+    .logo .blue{ -webkit-text-stroke:18px #0a3a8f; color:transparent }
+    .logo .red{  -webkit-text-stroke:10px #d51a00; color:transparent }
+    .logo .fill{ color:#ffd400; filter:drop-shadow(0 10px 0 rgba(0,0,0,.35)) }
+    /* Contenedor principal del juego */
+    .wrap{
+      display:grid; gap:10px; padding:12px; width:min(960px, 96vw); margin-top:4px;
+    }
+    .hud{
+      display:flex; gap:12px; align-items:center; justify-content:space-between;
+      background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.08); padding:8px 12px; border-radius:12px;
+      backdrop-filter: blur(6px);
+      font-size:14px;
+    }
+    .badge{display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:10px; background:rgba(255,255,255,.08)}
+    .dot{width:10px; height:10px; border-radius:50%}
+    .green{background:var(--green)}
+    .orange{background:var(--orange)}
+    .brown{background:var(--brown)}
+    .lives{display:flex; gap:6px; align-items:center}
+    .life{width:18px; height:18px; background:var(--pac); border-radius:50%; clip-path: polygon(50% 50%, 100% 20%, 100% 80%);}
+    canvas{display:block; width:100%; height:auto; border-radius:14px; outline:1px solid rgba(255,255,255,.08); background:#000815}
+    .btnbar{display:flex; gap:10px; justify-content:center; flex-wrap:wrap}
+    button{
+      background:#0b2a6a; color:#fff; border:1px solid #1c4fff; border-radius:10px; padding:8px 12px; cursor:pointer;
+      box-shadow: 0 6px 18px rgba(28,79,255,.25) inset;
+    }
+    button:hover{filter:brightness(1.1)}
+    .hint{font-size:.9rem; opacity:.8; text-align:center}
+    .controls{display:grid; place-items:center; margin-top:4px}
+    .pad{
+      display:grid;
+      grid-template-areas:
+        ". up ."
+        "left mid right"
+        ". down .";
+      grid-template-columns: 70px 70px 70px;
+      grid-template-rows: 70px 70px 70px;
+      gap:10px;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    .pad button{
+      width:70px; height:70px; border-radius:16px;
+      background:rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.18);
+      color:#fff; font-size:26px; display:grid; place-items:center;
+    }
+    .up{grid-area: up}
+    .down{grid-area: down}
+    .left{grid-area: left}
+    .right{grid-area: right}
+    .mid{grid-area: mid; opacity:.5}
+    @media (max-width:520px){
+      .pad{grid-template-columns:58px 58px 58px; grid-template-rows:58px 58px 58px}
+      .pad button{width:58px; height:58px; font-size:22px; border-radius:12px}
+    }
+
+    /* Pantalla de inicio */
+    .overlay{
+      position:fixed; inset:0; background:linear-gradient(180deg, rgba(0,0,0,.75), rgba(0,0,0,.85));
+      display:flex; align-items:center; justify-content:center; z-index:3;
+    }
+    .card{
+      width:min(720px, 92vw); background:rgba(10,20,60,.7);
+      border:1px solid rgba(255,255,255,.18); border-radius:16px; padding:16px; backdrop-filter: blur(10px);
+    }
+    .card .title{ text-align:center; margin-bottom:6px }
+    .scoreboard{ width:100%; border-collapse:collapse; margin-top:10px; }
+    .scoreboard th, .scoreboard td{ border-bottom:1px solid rgba(255,255,255,.15); padding:6px 8px; text-align:left; }
+    .scoreboard th{ opacity:.9 }
+    .formrow{ display:grid; grid-template-columns: 1fr auto; gap:8px; margin-top:10px }
+    input[type="text"]{
+      padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.25); background:rgba(255,255,255,.08); color:#fff;
+    }
+    .err{ color:#ff6b6b; font-size:.9rem; min-height:1.2em; margin-top:4px }
+  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Luckiest+Guy&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header>
+    <div class="logo" aria-label="UMQUAN estilo Pac-Man">
+      <div class="layer blue">UMQUAN</div>
+      <div class="layer red">UMQUAN</div>
+      <div class="layer fill">UMQUAN</div>
+    </div>
+  </header>
+
+  <!-- Overlay de inicio -->
+  <div class="overlay" id="startOverlay" role="dialog" aria-modal="true">
+    <div class="card">
+      <div class="title">
+        <div class="logo" style="font-size:clamp(30px,6.5vw,90px)">
+          <div class="layer blue">UMQUAN</div>
+          <div class="layer red">UMQUAN</div>
+          <div class="layer fill">UMQUAN</div>
+        </div>
+        <div style="opacity:.9;margin-top:6px">Ingresa tu cédula para iniciar</div>
+      </div>
+      <div class="formrow">
+        <input id="cedulaInput" type="text" placeholder="Cédula" inputmode="numeric" />
+        <button id="startBtn">Jugar</button>
+      </div>
+      <div id="err" class="err"></div>
+      <table class="scoreboard" aria-label="Tabla de puntajes">
+        <thead><tr><th>Pos</th><th>Cédula</th><th>Puntaje</th><th>Fecha</th></tr></thead>
+        <tbody id="scoresBody"><tr><td colspan="4" style="opacity:.8">Aún no hay puntajes</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="hud">
+      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+        <span class="badge"><span class="dot green"></span><span>Virus verde</span></span>
+        <span class="badge"><span class="dot orange"></span><span>Virus naranja</span></span>
+        <span class="badge"><span class="dot brown"></span><span>Virus café</span></span>
+      </div>
+      <div style="display:flex; gap:16px; align-items:center">
+        <div id="score">Puntaje: 0</div>
+        <div class="lives" id="lives"></div>
+      </div>
+    </div>
+
+    <canvas id="game" width="840" height="600" aria-label="Laberinto tipo Pac-Man"></canvas>
+
+    <div class="btnbar">
+      <button id="restart">Reiniciar</button>
+    </div>
+
+    <div class="controls">
+      <div class="pad" aria-label="Flechas táctiles/mouse">
+        <button class="up"    data-dir="up"    aria-label="Arriba">⬆️</button>
+        <button class="left"  data-dir="left"  aria-label="Izquierda">⬅️</button>
+        <button class="mid" disabled>🎮</button>
+        <button class="right" data-dir="right" aria-label="Derecha">➡️</button>
+        <button class="down"  data-dir="down"  aria-label="Abajo">⬇️</button>
+      </div>
+    </div>
+
+    <div class="hint">Controlalo con el <strong>pad</strong> o con las teclas ← ↑ → ↓ / WASD. La boca es más fluida y clara.</div>
+  </div>
+
+<script>
+(()=>{
+  // ======= Start / Scoreboard =======
+  const overlay = document.getElementById('startOverlay');
+  const cedulaInput = document.getElementById('cedulaInput');
+  const startBtn = document.getElementById('startBtn');
+  const errEl = document.getElementById('err');
+  const scoresBody = document.getElementById('scoresBody');
+  const STORAGE_KEY = 'umquan_scores_v1';
+  let currentCedula = null;
+
+  function loadScores(){
+    try{ return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }catch{ return []; }
+  }
+  function saveScore(id, score){
+    const list = loadScores();
+    list.push({id, score, date: new Date().toISOString()});
+    list.sort((a,b)=> b.score - a.score);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0,50)));
+  }
+  function renderScores(){
+    const list = loadScores();
+    scoresBody.innerHTML = '';
+    if(list.length===0){
+      scoresBody.innerHTML = '<tr><td colspan="4" style="opacity:.8">Aún no hay puntajes</td></tr>';
+      return;
+    }
+    list.slice(0,10).forEach((s,i)=>{
+      const tr = document.createElement('tr');
+      const date = new Date(s.date);
+      tr.innerHTML = `<td>${i+1}</td><td>${s.id}</td><td>${s.score}</td><td>${date.toLocaleDateString()}</td>`;
+      scoresBody.appendChild(tr);
+    });
+  }
+  renderScores();
+
+  startBtn.addEventListener('click', ()=>{
+    const v = (cedulaInput.value||'').trim();
+    if(!/^\d{5,}$/.test(v)){
+      errEl.textContent = 'Ingrese una cédula válida (solo números, mínimo 5 dígitos).';
+      return;
+    }
+    errEl.textContent='';
+    currentCedula = v;
+    overlay.style.display='none';
+    gameStart(); // inicia el juego
+  });
+
+  // ======= Game Core =======
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const TILE = 40;                       // 21 x 15 (840 x 600)
+  const ROWS = 15, COLS = 21;
+  const PAC_R = 16;
+  const PAC_BASE_SPEED = 2.5;
+  const GHOST_SPEED = 2.3;
+  const scoreUI = document.getElementById('score');
+  const livesUI = document.getElementById('lives');
+
+  const colors = {
+    green:getCss('--green') || '#2ecc71',
+    orange:getCss('--orange') || '#f39c12',
+    brown:getCss('--brown') || '#8e5a2a'
+  };
+
+  const M = [
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+    [1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1],
+    [1,0,1,0,1,0,1,1,1,1,1,1,0,1,0,1,0,1,0,0,1],
+    [1,0,1,0,0,0,0,0,1,0,0,1,0,0,0,1,0,1,0,1,1],
+    [1,0,1,1,1,1,1,0,1,0,0,1,0,1,1,1,0,1,0,0,1],
+    [1,0,0,0,0,0,1,0,0,0,1,0,0,1,0,0,0,1,0,0,1],
+    [1,1,1,1,1,0,1,1,1,0,1,0,1,1,0,1,1,1,0,1,1],
+    [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,1,0,0,0,0,1],
+    [1,0,1,0,1,1,1,0,1,1,1,0,1,1,0,1,0,1,1,0,1],
+    [1,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1,0,0,0,0,1],
+    [1,0,1,1,1,0,1,1,1,0,1,0,1,1,1,1,0,1,0,0,1],
+    [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1,0,0,1],
+    [1,0,1,0,1,1,1,0,1,1,1,0,1,1,0,1,0,1,0,0,1],
+    [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+  ];
+
+  const pellets = [];
+  const ghosts = [];
+  const ghostColors = [getCss('--g1'), getCss('--g2'), getCss('--g3'), getCss('--g4')];
+
+  const pac = {
+    x: TILE*1.5, y: TILE*1.5,
+    dir:{x:1,y:0}, next:{x:1,y:0},
+    mouth:0, mouthSpeed:0.35, // más rápida
+    speed:PAC_BASE_SPEED,
+    lives:3, score:0, alive:true
+  };
+
+  let raf = 0;
+  let started = false;
+
+  function centerOf(c,r){ return {x:c*TILE + TILE/2, y:r*TILE + TILE/2}; }
+  function tileAt(x,y){ return {c:Math.floor(x/TILE), r:Math.floor(y/TILE)}; }
+  function isWallCR(c,r){ return M[r] && M[r][c]===1; }
+  function neighbors(c,r){
+    const list = [];
+    if(!isWallCR(c-1,r)) list.push({c:c-1,r});
+    if(!isWallCR(c+1,r)) list.push({c:c+1,r});
+    if(!isWallCR(c,r-1)) list.push({c,r:r-1});
+    if(!isWallCR(c,r+1)) list.push({c,r:r+1});
+    return list;
+  }
+  function canGoFrom(x,y,dir){
+    // prueba el bounding box un pelín adelante
+    const nx = x + dir.x*(PAC_R+2), ny = y + dir.y*(PAC_R+2);
+    const box = {left:nx-PAC_R, right:nx+PAC_R, top:ny-PAC_R, bottom:ny+PAC_R};
+    const c0 = Math.floor(box.left / TILE), c1 = Math.floor(box.right / TILE);
+    const r0 = Math.floor(box.top  / TILE), r1 = Math.floor(box.bottom / TILE);
+    for(let rr=r0; rr<=r1; rr++){
+      for(let cc=c0; cc<=c1; cc++){
+        if(isWallCR(cc,rr)) return false;
+      }
+    }
+    return true;
+  }
+  function almostCentered(v){ return Math.abs(v - Math.round(v/TILE)*TILE) < 3; }
+
+  function placePellets(){
+    pellets.length = 0;
+    for(let r=1;r<ROWS-1;r++){
+      for(let c=1;c<COLS-1;c++){
+        if(M[r][c]===0 && !(c===1 && r===1)){
+          const key = (r+c)%3===0 ? 'green' : ((r+c)%3===1 ? 'orange' : 'brown');
+          const {x,y} = centerOf(c,r);
+          pellets.push({x,y,color:colors[key], eaten:false, r:7});
+        }
+      }
+    }
+  }
+
+  function makeGhost(x,y,color,mode){
+    return {x,y,dir:{x:1,y:0}, speed:GHOST_SPEED, color, mode, scatter:false, t:0};
+  }
+  function placeGhosts(){
+    ghosts.length = 0;
+    const box = centerOf(10,7); // centro
+    ghosts.push(makeGhost(box.x-40, box.y,   ghostColors[0], 'chase'));   // rojo: persigue
+    ghosts.push(makeGhost(box.x,     box.y,   ghostColors[1], 'ambush')); // rosa: embosca (un poco adelante)
+    ghosts.push(makeGhost(box.x+40, box.y,   ghostColors[2], 'random')); // cian: aleatorio en intersecciones
+    ghosts.push(makeGhost(box.x,     box.y+40, ghostColors[3], 'patrol')); // naranja: alterna random/chase
+  }
+
+  function drawMaze(){
+    ctx.lineWidth=4;
+    for(let r=0;r<ROWS;r++){
+      for(let c=0;c<COLS;c++){
+        if(M[r][c]===1){
+          const x=c*TILE, y=r*TILE;
+          roundRect(ctx, x+4, y+4, TILE-8, TILE-8, 8, true, true);
+        }
+      }
+    }
+  }
+
+  function drawPac(){
+    // Boca más expresiva: amplitud según velocidad y oscila continuo
+    const moving = (pac.dir.x!==0 || pac.dir.y!==0);
+    const amp = moving ? 0.50 : 0.30; // amplitud mayor al moverse
+    const a = (Math.sin(pac.mouth)*amp + 0.55) * Math.PI; // 0.05π..1.05π aprox
+    const dirA = Math.atan2(pac.dir.y, pac.dir.x);
+    ctx.fillStyle = getCss('--pac') || '#ffd400';
+    ctx.beginPath(); ctx.moveTo(pac.x, pac.y);
+    ctx.arc(pac.x, pac.y, PAC_R, dirA + a/2, dirA - a/2, true); ctx.closePath(); ctx.fill();
+    // ojo
+    const ex = pac.x - Math.cos(dirA)*6, ey = pac.y - PAC_R*0.6;
+    ctx.fillStyle = '#001233'; ctx.beginPath(); ctx.arc(ex, ey, 3, 0, Math.PI*2); ctx.fill();
+  }
+
+  function drawVirus(v){
+    const spikes = 10; const inner = v.r, outer = v.r + 5;
+    ctx.save(); ctx.translate(v.x, v.y);
+    ctx.strokeStyle = shade(v.color, -10); ctx.fillStyle = v.color; ctx.lineWidth = 2;
+    for(let i=0;i<spikes;i++){
+      const a = (i/spikes)*Math.PI*2;
+      const sx = Math.cos(a)*inner, sy = Math.sin(a)*inner;
+      const ex = Math.cos(a)*outer, ey = Math.sin(a)*outer;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.beginPath(); ctx.arc(ex, ey, 2.5, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(0,0, inner, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  function drawPellets(){ for(const v of pellets){ if(!v.eaten) drawVirus(v); } }
+
+  function drawGhost(g){
+    // cuerpo
+    ctx.fillStyle = g.color; ctx.strokeStyle = shade(g.color, -20);
+    const r = 16;
+    ctx.beginPath();
+    ctx.arc(g.x, g.y, r, Math.PI, 0);
+    ctx.lineTo(g.x+r, g.y+r-4);
+    // borde inferior ondulado
+    for(let i=0;i<4;i++){
+      const px = g.x + r - (i+1)*(r*2/4);
+      const py = g.y + r - 4;
+      ctx.quadraticCurveTo(px + r/4, py + 6, px, py);
+    }
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // ojos
+    ctx.fillStyle = '#fff';
+    const ex = g.x + 4*Math.sign(g.dir.x);
+    const ey = g.y + 2*Math.sign(g.dir.y);
+    ctx.beginPath(); ctx.arc(g.x-6+ex*0, g.y-2+ey*0, 4, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(g.x+6+ex*0, g.y-2+ey*0, 4, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#003';
+    ctx.beginPath(); ctx.arc(g.x-6+ex*0.4, g.y-2+ey*0.4, 2, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(g.x+6+ex*0.4, g.y-2+ey*0.4, 2, 0, Math.PI*2); ctx.fill();
+  }
+
+  // Simple AI: en intersecciones, elige dirección que acerque a su objetivo (greedy)
+  function targetFor(g){
+    const pacTile = tileAt(pac.x, pac.y);
+    if(g.mode==='chase') return pacTile;
+    if(g.mode==='ambush'){
+      // apunta 2 tiles adelante de Pac-Man
+      const ahead = {c: pacTile.c + 2*Math.sign(pac.dir.x), r: pacTile.r + 2*Math.sign(pac.dir.y)};
+      ahead.c = Math.max(0, Math.min(COLS-1, ahead.c));
+      ahead.r = Math.max(0, Math.min(ROWS-1, ahead.r));
+      return ahead;
+    }
+    if(g.mode==='random'){
+      return null; // decidirá aleatorio
+    }
+    if(g.mode==='patrol'){
+      // alterna entre random y chase cada cierto tiempo
+      return (g.t % 300 < 150) ? null : pacTile;
+    }
+    return pacTile;
+  }
+
+  function atIntersection(x,y){
+    const t = tileAt(x,y);
+    const opts = neighbors(t.c, t.r).length;
+    return opts >= 3; // pasillo + dos opciones o más
+  }
+
+  function stepGhost(g){
+    g.t++;
+    const t = targetFor(g);
+    const options = [];
+    const tTile = tileAt(g.x, g.y);
+    const neigh = neighbors(tTile.c, tTile.r);
+    // convertir a direcciones posibles evitando volver atrás si hay alternativas
+    const back = {x:-g.dir.x, y:-g.dir.y};
+    for(const n of neigh){
+      const vec = {x: n.c - tTile.c, y: n.r - tTile.r};
+      if(neigh.length>1 && vec.x===back.x && vec.y===back.y) continue; // evita reversa
+      options.push(vec);
+    }
+    let chosen = g.dir;
+    if(atIntersection(g.x, g.y) || !canGoFrom(g.x, g.y, g.dir)){
+      if(t===null){
+        // aleatorio
+        chosen = options[Math.floor(Math.random()*options.length)] || g.dir;
+      }else{
+        // escoger la que minimiza distancia Manhattan al objetivo
+        let best = g.dir, bestD = Infinity;
+        for(const opt of options){
+          const candTile = {c: tTile.c + opt.x, r: tTile.r + opt.y};
+          const d = Math.abs(candTile.c - t.c) + Math.abs(candTile.r - t.r);
+          if(d < bestD){ bestD = d; best = opt; }
+        }
+        chosen = best;
+      }
+    }
+    // mover
+    const delta = {x: chosen.x * g.speed, y: chosen.y * g.speed};
+    if(canGoFrom(g.x, g.y, chosen)){
+      g.dir = chosen;
+      g.x += delta.x; g.y += delta.y;
+    }
+    // túneles
+    if(g.x < -16) g.x = canvas.width + 16;
+    if(g.x > canvas.width + 16) g.x = -16;
+  }
+
+  function drawGhosts(){ for(const g of ghosts) drawGhost(g); }
+
+  function collideGhost(){
+    for(const g of ghosts){
+      const dx = g.x - pac.x, dy = g.y - pac.y;
+      if(dx*dx + dy*dy < (PAC_R+12)*(PAC_R+12)) return true;
+    }
+    return false;
+  }
+
+  // Controles
+  window.addEventListener('keydown', e=>{
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)) e.preventDefault();
+    const k = e.key.toLowerCase();
+    if(['arrowleft','a'].includes(k)) pac.next = {x:-1,y:0};
+    if(['arrowright','d'].includes(k)) pac.next = {x:1,y:0};
+    if(['arrowup','w'].includes(k)) pac.next = {x:0,y:-1};
+    if(['arrowdown','s'].includes(k)) pac.next = {x:0,y:1};
+  }, {passive:false});
+  document.querySelectorAll('.pad button[data-dir]').forEach(btn=>{
+    const dir = btn.dataset.dir;
+    const fire = (ev)=>{ ev.preventDefault();
+      if(dir==='up') pac.next={x:0,y:-1};
+      if(dir==='down') pac.next={x:0,y:1};
+      if(dir==='left') pac.next={x:-1,y:0};
+      if(dir==='right') pac.next={x:1,y:0};
+    };
+    btn.addEventListener('pointerdown', fire);
+    btn.addEventListener('click', fire);
+    btn.addEventListener('touchstart', fire, {passive:false});
+  });
+
+  function updateLivesUI(){
+    livesUI.innerHTML = '';
+    for(let i=0;i<pac.lives;i++){ const s=document.createElement('span'); s.className='life'; livesUI.appendChild(s); }
+  }
+
+  function resetPositions(){
+    pac.x=TILE*1.5; pac.y=TILE*1.5; pac.dir={x:1,y:0}; pac.next={x:1,y:0};
+    placeGhosts();
+  }
+
+  function step(){
+    // Giro controlado al centro de tile
+    const canTurn = (pac.next.x===0 && almostCentered(pac.x)) || (pac.next.y===0 && almostCentered(pac.y));
+    if((pac.next.x!==pac.dir.x || pac.next.y!==pac.dir.y) && canTurn && canGoFrom(pac.x, pac.y, pac.next)){
+      pac.dir = {...pac.next};
+      pac.x = Math.round(pac.x / TILE)*TILE; pac.y = Math.round(pac.y / TILE)*TILE;
+    }
+    // Avanzar
+    if(canGoFrom(pac.x, pac.y, pac.dir)){
+      pac.x += pac.dir.x * pac.speed;
+      pac.y += pac.dir.y * pac.speed;
+    }
+    // Comer virus
+    for(const v of pellets){
+      if(!v.eaten){
+        const dx=v.x-pac.x, dy=v.y-pac.y;
+        const eatDist = v.r + PAC_R*0.7;
+        if(dx*dx + dy*dy < eatDist*eatDist){
+          v.eaten = true; pac.score += 10;
+        }
+      }
+    }
+    // Fantasmas
+    for(const g of ghosts) stepGhost(g);
+    // Colisión con fantasma
+    if(collideGhost()){
+      pac.lives--;
+      updateLivesUI();
+      if(pac.lives<=0){
+        gameOver();
+        return;
+      }else{
+        resetPositions();
+      }
+    }
+    // Animación de boca
+    pac.mouth += pac.mouthSpeed;
+    // Túneles
+    if(pac.x < -PAC_R) pac.x = canvas.width + PAC_R;
+    if(pac.x > canvas.width + PAC_R) pac.x = -PAC_R;
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    drawMaze(); drawPellets(); drawGhosts(); drawPac();
+    scoreUI.textContent = `Puntaje: ${pac.score}`;
+    const remaining = pellets.filter(p=>!p.eaten).length;
+    if(remaining===0){ win(); return; }
+    step();
+    raf = requestAnimationFrame(draw);
+  }
+
+  function win(){
+    ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#fff'; ctx.textAlign='center';
+    ctx.font='bold 56px system-ui, sans-serif'; ctx.fillText('¡Ganaste! 😎', canvas.width/2, canvas.height/2 - 8);
+    ctx.font='24px system-ui, sans-serif'; ctx.fillText('Toca Reiniciar para jugar de nuevo', canvas.width/2, canvas.height/2 + 28);
+    endRun();
+  }
+  function gameOver(){
+    ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#fff'; ctx.textAlign='center';
+    ctx.font='bold 56px system-ui, sans-serif'; ctx.fillText('Game Over 💀', canvas.width/2, canvas.height/2 - 8);
+    ctx.font='24px system-ui, sans-serif'; ctx.fillText('Toca Reiniciar para intentar otra vez', canvas.width/2, canvas.height/2 + 28);
+    endRun();
+  }
+
+  function endRun(){
+    cancelAnimationFrame(raf);
+    if(currentCedula) saveScore(currentCedula, pac.score);
+    renderScores();
+  }
+
+  function gameStart(){
+    if(started) return;
+    started = true;
+    // inicializar
+    pac.lives = 3; pac.score = 0; pac.alive = true; pac.mouth = 0;
+    updateLivesUI();
+    placePellets();
+    resetPositions();
+    cancelAnimationFrame(raf);
+    draw();
+  }
+
+  document.getElementById('restart').addEventListener('click', ()=>{
+    started = false;
+    overlay.style.display='flex'; // volver a la pantalla de inicio para otra cédula o reintento
+  });
+
+  // Helpers
+  function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+    if (typeof r === 'number') r = {tl:r, tr:r, br:r, bl:r};
+    ctx.beginPath();
+    ctx.moveTo(x + r.tl, y);
+    ctx.lineTo(x + w - r.tr, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r.tr);
+    ctx.lineTo(x + w, y + h - r.br);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r.br, y + h);
+    ctx.lineTo(x + r.bl, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r.bl);
+    ctx.lineTo(x, y + r.tl);
+    ctx.quadraticCurveTo(x, y, x + r.tl, y);
+    ctx.closePath();
+    if (fill) ctx.fillStyle=getCss('--maze'), ctx.fill();
+    if (stroke) ctx.strokeStyle=getCss('--mazeEdge'), ctx.stroke();
+  }
+  function getCss(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function shade(hex, percent){
+    const f = parseInt(hex.slice(1),16) || 0x000000;
+    const t = percent<0 ? 0 : 255, p = Math.abs(percent)/100;
+    const R = f>>16, G = f>>8&0x00FF, B = f&0x0000FF;
+    const to = (c)=> (Math.round((t-c)*p)+c);
+    return "#" + (0x1000000 + (to(R)<<16) + (to(G)<<8) + (to(B))).toString(16).slice(1);
+  }
+
+  // Inicial: mostrar overlay (ya está visible). Dibujar puntuaciones si vuelven al inicio.
+})();
+</script>
+</body>
+</html>
